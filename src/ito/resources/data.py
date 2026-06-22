@@ -1,4 +1,4 @@
-"""Research data endpoints: orderbook snapshots, bulk prices."""
+"""Research data endpoints: orderbook snapshots, spot klines, bulk prices."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from ito._http import HttpTransport
 
 
 class Data:
-    """Raw data access for quantitative research — orderbook L2 and bulk prices."""
+    """Raw data access for quantitative research — orderbook L2, spot klines, bulk prices."""
 
     def __init__(self, http: HttpTransport) -> None:
         self._http = http
@@ -16,27 +16,58 @@ class Data:
     def orderbook(
         self,
         venue: str,
-        market: str,
-        start: str | None = None,
-        end: str | None = None,
-        limit: int = 1000,
+        start: str,
+        end: str,
+        market_id: str | None = None,
+        limit: int = 5000,
+        offset: int = 0,
     ) -> dict[str, Any]:
-        """Historical L2 orderbook snapshots (max 24h window per request).
+        """Historical L2 orderbook snapshots (max 168h / 7-day window per request).
 
         Args:
             venue: One of 'polymarket', 'kalshi', 'hyperliquid'.
-            market: Market identifier / ticker.
-            start: ISO 8601 start time (default: 1 hour ago).
-            end: ISO 8601 end time (default: now).
-            limit: Max rows (default 1000, max 10000).
+            start: ISO 8601 start timestamp (required).
+            end: ISO 8601 end timestamp (required).
+            market_id: Optional filter by market identifier (condition_id, ticker).
+            limit: Max rows (default 5000, max 50000).
+            offset: Pagination offset (default 0).
         """
         return self._http.get(
             "/data/orderbook",
             params={
                 "venue": venue,
-                "market": market,
                 "start": start,
                 "end": end,
+                "market_id": market_id,
+                "limit": limit,
+                "offset": offset,
+            },
+        )
+
+    def spot_klines(
+        self,
+        symbol: str,
+        start: str,
+        end: str,
+        interval: int = 300,
+        limit: int = 5000,
+    ) -> dict[str, Any]:
+        """Historical spot OHLCV candles for major cryptoassets.
+
+        Args:
+            symbol: Asset symbol — 'BTC', 'ETH', or 'SOL'.
+            start: ISO 8601 start timestamp (required).
+            end: ISO 8601 end timestamp (required).
+            interval: Candle interval in seconds, 60–86400 (default 300 = 5m).
+            limit: Max rows (default 5000, max 50000).
+        """
+        return self._http.get(
+            "/data/spot/klines",
+            params={
+                "symbol": symbol,
+                "start": start,
+                "end": end,
+                "interval": interval,
                 "limit": limit,
             },
         )
