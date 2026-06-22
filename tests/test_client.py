@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 import httpx
 import respx
 
-from ito import ItoClient, ItoAuthError, ItoNotFoundError, ItoRateLimitError, ItoValidationError
+from ito import (
+    ItoAPIError,
+    ItoAuthError,
+    ItoClient,
+    ItoNotFoundError,
+    ItoRateLimitError,
+    ItoValidationError,
+)
 
 
 BASE = "https://itomarkets.com/api/v1"
@@ -117,15 +126,38 @@ class TestMarkets:
 class TestData:
     @respx.mock
     def test_orderbook(self, client: ItoClient):
-        respx.get(f"{BASE}/data/orderbook").mock(
+        route = respx.get(f"{BASE}/data/orderbook").mock(
             return_value=httpx.Response(200, json={
                 "success": True,
                 "data": {"venue": "polymarket", "snapshots": [{"bid_price": 0.60}]},
                 "meta": {"rows": 1}
             })
         )
-        result = client.data.orderbook(venue="polymarket", market="will-x-happen", limit=100)
+        result = client.data.orderbook(
+            venue="polymarket",
+            start="2026-06-01T00:00:00Z",
+            end="2026-06-01T01:00:00Z",
+            market_id="will-x-happen",
+        )
         assert result["data"]["snapshots"][0]["bid_price"] == 0.60
+        assert route.calls.last.request.url.params["market_id"] == "will-x-happen"
+
+    @respx.mock
+    def test_spot_klines(self, client: ItoClient):
+        route = respx.get(f"{BASE}/data/spot/klines").mock(
+            return_value=httpx.Response(200, json={
+                "success": True,
+                "data": {"symbol": "BTC", "interval": 300, "klines": [{"close": 97267.4}]},
+                "meta": {"rows": 1}
+            })
+        )
+        result = client.data.spot_klines(
+            symbol="BTC",
+            start="2026-06-01T00:00:00Z",
+            end="2026-06-01T01:00:00Z",
+        )
+        assert result["data"]["klines"][0]["close"] == 97267.4
+        assert route.calls.last.request.url.params["interval"] == "300"
 
     @respx.mock
     def test_prices(self, client: ItoClient):
@@ -192,6 +224,80 @@ class TestBacktests:
         result = client.backtests.get_result("atop_123")
         assert result["data"]["status"] == "succeeded"
 
+    @respx.mock
+    def test_orderbook(self, client: ItoClient):
+        route = respx.get(f"{BASE}/backtests/atop/orderbook").mock(
+            return_value=httpx.Response(200, json={
+                "success": True, "data": {"rows": [{"best_bid": 0.6}], "total": 1}
+            })
+        )
+        result = client.backtests.orderbook(
+            start="2026-06-01T00:00:00Z",
+            end="2026-06-01T01:00:00Z",
+            source="platform_l2",
+        )
+        assert result["data"]["rows"][0]["best_bid"] == 0.6
+        assert route.calls.last.request.url.params["source"] == "platform_l2"
+
+    @respx.mock
+    def test_dataset(self, client: ItoClient):
+        route = respx.post(f"{BASE}/backtests/atop/dataset").mock(
+            return_value=httpx.Response(200, json={
+                "success": True, "data": {"symbol": "BTC", "windows": [{}], "spot_klines": [{}]}
+            })
+        )
+        result = client.backtests.dataset(
+            symbol="BTC",
+            start="2026-02-01T00:00:00Z",
+            end="2026-02-08T00:00:00Z",
+            include_l2=True,
+        )
+        assert result["data"]["symbol"] == "BTC"
+        body = json.loads(route.calls.last.request.content)
+        assert body["include_l2"] is True
+
+    @respx.mock
+    def test_run_returns_result_on_success(self, client: ItoClient):
+        respx.post(f"{BASE}/backtests/atop").mock(
+            return_value=httpx.Response(200, json={
+                "success": True, "data": {"run_id": "atop_ok", "status": "accepted"}
+            })
+        )
+        respx.get(f"{BASE}/backtests/atop/atop_ok").mock(
+            return_value=httpx.Response(200, json={
+                "success": True,
+                "data": {"run_id": "atop_ok", "status": "succeeded", "metrics": {"pnl_usd": 100}},
+            })
+        )
+        result = client.backtests.run(
+            strategy_id="wsc_crypto",
+            dataset_id="clickhouse:ito_hot.platform_orderbook_l2",
+            venues=["polymarket"],
+            date_range={"start": "2026-01-01T00:00:00Z", "end": "2026-01-02T00:00:00Z"},
+        )
+        assert result["data"]["metrics"]["pnl_usd"] == 100
+
+    @respx.mock
+    def test_run_raises_on_failed_status(self, client: ItoClient):
+        respx.post(f"{BASE}/backtests/atop").mock(
+            return_value=httpx.Response(200, json={
+                "success": True, "data": {"run_id": "atop_bad", "status": "accepted"}
+            })
+        )
+        respx.get(f"{BASE}/backtests/atop/atop_bad").mock(
+            return_value=httpx.Response(200, json={
+                "success": True,
+                "data": {"run_id": "atop_bad", "status": "failed", "error": "dataset window empty"},
+            })
+        )
+        with pytest.raises(ItoAPIError, match="dataset window empty"):
+            client.backtests.run(
+                strategy_id="wsc_crypto",
+                dataset_id="clickhouse:ito_hot.platform_orderbook_l2",
+                venues=["polymarket"],
+                date_range={"start": "2026-01-01T00:00:00Z", "end": "2026-01-02T00:00:00Z"},
+            )
+
 
 class TestErrorHandling:
     @respx.mock
@@ -217,7 +323,7 @@ class TestErrorHandling:
             return_value=httpx.Response(400, json={"message": "venue parameter is required"})
         )
         with pytest.raises(ItoValidationError):
-            client.data.orderbook(venue="", market="x")
+            client.data.orderbook(venue="", start="2026-06-01T00:00:00Z", end="2026-06-01T01:00:00Z")
 
     @respx.mock
     def test_429_raises_rate_limit_error(self, client: ItoClient):

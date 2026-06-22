@@ -29,7 +29,12 @@ class ItoClient:
         prices = client.markets.history("will-x-happen", days=90)
 
         # Research data
-        orderbook = client.data.orderbook(venue="polymarket", market="will-x-happen")
+        orderbook = client.data.orderbook(
+            venue="polymarket",
+            start="2026-06-01T00:00:00Z",
+            end="2026-06-01T01:00:00Z",
+            market_id="will-x-happen",
+        )
         bulk_prices = client.data.prices(["market-a", "market-b"], days=30)
 
         # Backtesting

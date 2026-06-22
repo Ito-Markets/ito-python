@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
 import httpx
@@ -15,11 +16,17 @@ from ito.exceptions import (
     ItoValidationError,
 )
 
+try:
+    _SDK_VERSION = version("ito-markets")
+except PackageNotFoundError:  # running from a source tree without an install
+    _SDK_VERSION = "0.0.0"
+
 DEFAULT_BASE_URL = "https://itomarkets.com/api/v1"
 DEFAULT_TIMEOUT = 30.0
 MAX_RETRIES = 3
 RETRY_BACKOFF_FACTOR = 1.0
-RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+# 429 is handled by its own branch in _request, so it is intentionally absent here.
+RETRYABLE_STATUS_CODES = {500, 502, 503, 504}
 
 
 class HttpTransport:
@@ -40,7 +47,7 @@ class HttpTransport:
             base_url=self._base_url,
             headers={
                 "Authorization": f"Bearer {api_key}",
-                "User-Agent": "ito-python/0.1.0",
+                "User-Agent": f"ito-python/{_SDK_VERSION}",
                 "Accept": "application/json",
             },
             timeout=timeout,
