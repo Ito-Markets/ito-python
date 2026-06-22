@@ -1,0 +1,54 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ito-markets"
+version = "0.1.0"
+description = "Python SDK for the Ito Markets public API — prediction market data, baskets, and backtesting."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [
+    {name = "Ito Markets", email = "dev@itomarkets.com"},
+]
+keywords = ["prediction-markets", "backtesting", "quant", "research", "polymarket", "kalshi"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+    "Typing :: Typed",
+]
+dependencies = [
+    "httpx>=0.25,<1.0",
+]
+
+[project.optional-dependencies]
+pandas = ["pandas>=2.0"]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+    "respx>=0.21",
+    "ruff>=0.4",
+]
+
+[project.urls]
+Homepage = "https://itomarkets.com"
+Documentation = "https://institutional.itomarkets.com/docs/public-api"
+Repository = "https://github.com/Ito-Markets/ito-python"
+Changelog = "https://github.com/Ito-Markets/ito-python/releases"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ito"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
